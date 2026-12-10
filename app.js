@@ -3,7 +3,7 @@
    montado pelo Apps Script "monitor-argiminas", que só LÊ o que o monitor-anm e o monitor-dou já geraram. */
 'use strict';
 
-const VERSAO_APP = 'ma-v3';
+const VERSAO_APP = 'ma-v4';
 const DADOS_API = 'https://api.github.com/repos/argiminas/monitor-argiminas-dados/contents/';
 const ORDEM_EMPRESAS = ['Argiminas', 'Venezia', 'Fontana', 'Rio Morto', 'Brasinor', 'Minertrans'];
 const params = new URLSearchParams(location.search);
@@ -263,13 +263,8 @@ function nomeFuso() {
   return tz;
 }
 function desenhaRelogios() {
-  const tz = nomeFuso();
   const agora = new Date();
-  const mesmo = horaEm(TZ_BR, agora) === horaEm(null, agora) && diaEm(TZ_BR, agora) === diaEm(null, agora);
-  const cidade = tz ? tz.split('/').pop().replace(/_/g, ' ') : 'aqui';
-  $('#relogios').innerHTML = `
-    <div class="relogio"><div class="r">Brasília</div><div class="h">${horaEm(TZ_BR, agora)}</div><div class="d">${diaEm(TZ_BR, agora)}</div></div>
-    <div class="relogio local"><div class="r">Local · ${esc(mesmo ? 'mesmo horário' : cidade)}</div><div class="h">${horaEm(null, agora)}</div><div class="d">${diaEm(null, agora)}</div></div>`;
+  $('#relogios').innerHTML = `<i></i>Brasília ${horaEm(TZ_BR, agora)} · ${diaEm(TZ_BR, agora)}`;
 }
 
 function desenhaInicio() {
