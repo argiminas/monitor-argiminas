@@ -3,7 +3,7 @@
    montado pelo Apps Script "monitor-argiminas", que só LÊ o que o monitor-anm e o monitor-dou já geraram. */
 'use strict';
 
-const VERSAO_APP = 'ma-v7';
+const VERSAO_APP = 'ma-v8';
 const DADOS_API = 'https://api.github.com/repos/argiminas/monitor-argiminas-dados/contents/';
 const ORDEM_EMPRESAS = ['Argiminas', 'Venezia', 'Fontana', 'Rio Morto', 'Brasinor', 'Minertrans'];
 const params = new URLSearchParams(location.search);
@@ -556,46 +556,105 @@ async function montaPaginas() {
   caixa.innerHTML = '';
   if (leitor.obs) leitor.obs.disconnect();
   const doc = leitor.doc;
-  const p1 = await doc.getPage(1);
-  const v1 = p1.getViewport({ scale: 1 });
-  const larg = Math.round((caixa.clientWidth - 30) * leitor.zoom);
-  leitor.obs = new IntersectionObserver((ents) => ents.forEach((en) => { if (en.isIntersecting) desenhaPagina(en.target); }), { root: caixa, rootMargin: '600px 0px' });
+  const v1 = (await doc.getPage(1)).getViewport({ scale: 1 });
+  leitor.prop = v1.height / v1.width;
+  const larg = larguraPagina();
+  const folhas = document.createElement('div');
+  folhas.className = 'folhas';
+  caixa.appendChild(folhas);
+  // desenha as páginas perto da tela e solta da memória as que ficaram longe (o iPhone tem pouca memória para imagens grandes)
+  leitor.obs = new IntersectionObserver((ents) => ents.forEach((en) => {
+    if (en.isIntersecting) desenhaPagina(en.target);
+    else if (en.target.dataset.ok) { en.target.querySelectorAll('canvas').forEach((c) => c.remove()); delete en.target.dataset.ok; }
+  }), { root: caixa, rootMargin: '800px 400px' });
   for (let i = 1; i <= doc.numPages; i++) {
     const div = document.createElement('div');
     div.className = 'pagina' + (i === leitor.alvo && leitor.alvo > 1 ? ' alvo' : '');
     div.dataset.n = i;
     div.style.width = larg + 'px';
-    div.style.height = Math.round(larg * v1.height / v1.width) + 'px';
+    div.style.height = Math.round(larg * leitor.prop) + 'px';
     div.innerHTML = `<span class="num">${i}/${doc.numPages}</span>`;
-    caixa.appendChild(div);
+    folhas.appendChild(div);
     leitor.obs.observe(div);
   }
   $('#leitor-pag').textContent = leitor.alvo > 1 ? `Página ${leitor.alvo} de ${doc.numPages} (o trecho está marcado em vermelho)` : `${doc.numPages} páginas`;
   const alvo = caixa.querySelector(`.pagina[data-n="${leitor.alvo}"]`);
   if (alvo) caixa.scrollTop = alvo.offsetTop - 12;
 }
+const larguraPagina = () => Math.round(($('#leitor-paginas').clientWidth - 30) * leitor.zoom);
 async function desenhaPagina(div) {
   if (div.dataset.ok || !leitor.doc) return;
-  div.dataset.ok = '1';
+  const vez = (div.dataset.ok = String(Date.now() + Math.random()));
   const pag = await leitor.doc.getPage(Number(div.dataset.n));
-  const larg = div.clientWidth;
+  const larg = parseFloat(div.style.width) || div.clientWidth;
   const v = pag.getViewport({ scale: 1 });
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-  const vp = pag.getViewport({ scale: (larg / v.width) * dpr });
+  let esc = (larg / v.width) * Math.min(window.devicePixelRatio || 1, 2.5);
+  const maxPix = 9e6; // limite seguro de imagem no iPhone
+  if (v.width * v.height * esc * esc > maxPix) esc = Math.sqrt(maxPix / (v.width * v.height));
+  const vp = pag.getViewport({ scale: esc });
   const canvas = document.createElement('canvas');
   canvas.width = Math.floor(vp.width); canvas.height = Math.floor(vp.height);
-  div.prepend(canvas);
   await pag.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.catch(() => {});
+  if (div.dataset.ok !== vez) return; // a página mudou de tamanho ou saiu da tela enquanto desenhava
+  div.querySelectorAll('canvas').forEach((c) => c.remove()); // troca a imagem antiga só quando a nova está pronta (sem piscar)
+  div.prepend(canvas);
 }
-function mudaZoom(f) {
+// muda o zoom mantendo parado o ponto (fx, fy) da tela; as imagens antigas ficam esticadas até as novas ficarem prontas
+function aplicaZoom(novo, fx, fy) {
   if (!leitor.doc) return;
   const caixa = $('#leitor-paginas');
-  const rel = caixa.scrollTop / Math.max(1, caixa.scrollHeight);
-  leitor.zoom = Math.min(3, Math.max(0.6, leitor.zoom * f));
-  const alvoAntes = leitor.alvo;
-  leitor.alvo = -1; // não volta para o trecho ao mudar o zoom
-  montaPaginas().then(() => { leitor.alvo = alvoAntes; caixa.scrollTop = rel * caixa.scrollHeight; });
+  novo = Math.min(4, Math.max(0.6, novo));
+  const r = novo / leitor.zoom;
+  if (Math.abs(r - 1) < 0.01) return;
+  if (fx === undefined) { fx = caixa.clientWidth / 2; fy = caixa.clientHeight / 2; }
+  const x = caixa.scrollLeft + fx, y = caixa.scrollTop + fy;
+  leitor.zoom = novo;
+  const larg = larguraPagina(), alt = Math.round(larg * leitor.prop);
+  caixa.querySelectorAll('.pagina').forEach((div) => {
+    div.style.width = larg + 'px'; div.style.height = alt + 'px';
+    delete div.dataset.ok;
+  });
+  caixa.scrollLeft = x * r - fx;
+  caixa.scrollTop = y * r - fy;
+  // pede de novo o desenho das páginas visíveis, agora na resolução nova
+  caixa.querySelectorAll('.pagina').forEach((div) => { leitor.obs.unobserve(div); leitor.obs.observe(div); });
 }
+function mudaZoom(f) { aplicaZoom(leitor.zoom * f); }
+
+// zoom de pinça (dois dedos): durante o gesto só estica a imagem; ao soltar, redesenha nítido
+(function pinca() {
+  const caixa = $('#leitor-paginas');
+  let ini = null;
+  const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  caixa.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 2 || !leitor.doc) return;
+    const b = caixa.getBoundingClientRect();
+    const fx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - b.left;
+    const fy = (e.touches[0].clientY + e.touches[1].clientY) / 2 - b.top;
+    const folhas = caixa.querySelector('.folhas');
+    ini = { d: dist(e.touches), fx, fy, s: 1, folhas };
+    folhas.style.transformOrigin = `${caixa.scrollLeft + fx - folhas.offsetLeft}px ${caixa.scrollTop + fy - folhas.offsetTop}px`;
+    e.preventDefault();
+  }, { passive: false });
+  caixa.addEventListener('touchmove', (e) => {
+    if (!ini || e.touches.length !== 2) return;
+    e.preventDefault();
+    const z = Math.min(4, Math.max(0.6, leitor.zoom * dist(e.touches) / ini.d));
+    ini.s = z / leitor.zoom;
+    ini.folhas.style.transform = `scale(${ini.s})`;
+  }, { passive: false });
+  const fim = () => {
+    if (!ini) return;
+    const { s, fx, fy, folhas } = ini;
+    ini = null;
+    folhas.style.transform = '';
+    aplicaZoom(leitor.zoom * s, fx, fy);
+  };
+  caixa.addEventListener('touchend', (e) => { if (e.touches.length < 2) fim(); });
+  caixa.addEventListener('touchcancel', fim);
+  // no iPhone, impede que o gesto aumente a tela inteira do app em vez do PDF
+  ['gesturestart', 'gesturechange'].forEach((t) => document.addEventListener(t, (e) => { if (!$('#leitor').hidden) e.preventDefault(); }, { passive: false }));
+})();
 
 // ------------------------------------------------------------ MAPA (cópia do monitor-earth em mapa/)
 // O mapa é o mesmo do monitor-earth (camadas, bússola, satélite/ruas/relevo, GPS, pontos, régua,
