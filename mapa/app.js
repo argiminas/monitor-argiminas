@@ -1997,7 +1997,8 @@ window.mapaFocaProcesso = function (numero) {
   const d = String(numero || '').replace(/\D/g, '');
   if (d.length < 6) return;
   const tenta = () => {
-    if (!nos.size) return false;
+    // espera o pacote de dados terminar de abrir (antes disso só existe a pasta PONTOS, de id negativo)
+    if (![...nos.keys()].some((id) => id > 0) || !feicoesCat.ANM) return false;
     let achado = null;
     for (const [id, r] of nos) {
       if (r.no.t === 'f' || id < 0) continue;
@@ -2008,5 +2009,5 @@ window.mapaFocaProcesso = function (numero) {
     vaiPara(achado);
     return true;
   };
-  if (!tenta()) { let n = 0; const t = setInterval(() => { if (tenta() || ++n > 60) clearInterval(t); }, 500); }
+  if (!tenta()) { let n = 0; const t = setInterval(() => { if (tenta() || ++n > 360) clearInterval(t); }, 500); }
 };
