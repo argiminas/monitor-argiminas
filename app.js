@@ -3,7 +3,7 @@
    montado pelo Apps Script "monitor-argiminas", que só LÊ o que o monitor-anm e o monitor-dou já geraram. */
 'use strict';
 
-const VERSAO_APP = 'ma-v12';
+const VERSAO_APP = 'ma-v13';
 const DADOS_API = 'https://api.github.com/repos/argiminas/monitor-argiminas-dados/contents/';
 const ORDEM_EMPRESAS = ['Argiminas', 'Venezia', 'Fontana', 'Rio Morto', 'Brasinor', 'Minertrans'];
 const params = new URLSearchParams(location.search);
@@ -150,11 +150,13 @@ function abreFolha(titulo, meta, html) {
   limitaFolha();
 }
 // a folha nunca sobe até a barra do relógio do iPhone (o sistema embaça o que fica embaixo dela)
+// altura da faixa do topo que o iPhone embaça (a mesma da .tampa-ios, que muda conforme o modelo)
+const alturaFaixaIos = () => medeCSS('var(--barra-ios)');
 function limitaFolha() {
   const f = $('#folha');
   f.style.maxHeight = '';
   const fundo = f.offsetTop + f.offsetHeight; // fim real da folha na tela (sem contar a animação)
-  const topo = medeCSS('env(safe-area-inset-top, 0px)') + 24; // abaixo da faixa do relógio (ver .tampa-ios)
+  const topo = alturaFaixaIos() + 10; // abaixo da faixa do relógio (ver .tampa-ios)
   f.style.maxHeight = Math.round(Math.min(fundo * 0.92, fundo - topo)) + 'px';
 }
 addEventListener('resize', () => { if ($('#folha').classList.contains('aberta')) limitaFolha(); });
@@ -676,7 +678,7 @@ function configuraMapa() {
   const w = janelaMapa();
   if (!w || !w.document || !w.document.documentElement) return;
   const nav = $('#barra').getBoundingClientRect();
-  w.document.documentElement.style.setProperty('--topo', Math.round(medeCSS('env(safe-area-inset-top, 0px)') + 14) + 'px'); // botões do mapa abaixo da faixa do relógio
+  w.document.documentElement.style.setProperty('--topo', Math.round(alturaFaixaIos()) + 'px'); // botões do mapa abaixo da faixa do relógio
   // espaço livre embaixo do mapa = do topo da barra do app até o fim da moldura (o painel e os avisos ficam acima dela)
   w.__baseMae = Math.max(0, Math.round(molduraMapa.getBoundingClientRect().bottom - nav.top + 10)) + 'px';
   w.document.documentElement.style.setProperty('--base', w.__baseMae);

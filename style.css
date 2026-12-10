@@ -231,6 +231,8 @@ nav .ponto { position: absolute; top: 5px; left: calc(50% + 9px); width: 8px; he
    Nos iPhones com o sistema novo, o próprio iPhone embaça tudo o que fica na faixa do relógio e um pouco abaixo dela.
    Por isso essa faixa fica sempre com uma cor lisa (tampa) e nada do app começa dentro dela. */
 :root { --barra-ios: calc(env(safe-area-inset-top, 0px) + 14px); }
+/* app instalado no iPhone: o embaçado vai até ~75 pontos do topo em qualquer modelo (barra pequena ou grande) */
+@media (display-mode: standalone) { :root { --barra-ios: max(calc(env(safe-area-inset-top, 0px) + 14px), 80px); } }
 /* fica acima do conteúdo e do topo, mas abaixo do escurecido da folha e do leitor de PDF: assim escurece junto e nunca vira uma faixa separada */
 .tampa-ios { position: fixed; left: 0; right: 0; top: 0; height: var(--barra-ios); background: var(--fundo); z-index: 950; pointer-events: none; }
 /* no mapa não precisa: não há texto nessa faixa (os botões do mapa já começam abaixo dela) */

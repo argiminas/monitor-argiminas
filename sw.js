@@ -1,8 +1,8 @@
 /* monitor-argiminas — guarda o app no aparelho para abrir sem internet.
    Os dados (pacote, PDFs do DOU e dados do mapa) ficam guardados pelo próprio app, não aqui. */
-const VERSAO = 'ma-v12';
+const VERSAO = 'ma-v13';
 const ARQUIVOS = [
-  './', 'index.html', 'style.css?v=11', 'app.js?v=11', 'manifest.webmanifest',
+  './', 'index.html', 'style.css?v=12', 'app.js?v=12', 'manifest.webmanifest',
   'fontes/quicksand.woff2', 'img/simbolo.png', 'img/marca.png',
   'icones/icone-180.png', 'icones/icone-192.png', 'icones/icone-512.png',
   'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs',
