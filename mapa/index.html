@@ -13,7 +13,7 @@
 <link rel="icon" href="../icones/icone-192.png">
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="style.css?v=22">
-<link rel="stylesheet" href="argiminas.css?v=1">
+<link rel="stylesheet" href="argiminas.css?v=2">
 </head>
 <body>
 <div id="mapa"></div>
@@ -65,22 +65,22 @@
     <div>
       <h1>Camadas</h1>
     </div>
-    <button class="fechar" data-fecha="painel" aria-label="Fechar">✕</button>
+    <div class="acoes-painel">
+      <label class="mini" aria-label="Importar pacote ou base offline" title="Importar pacote ou base offline">
+        <input id="arquivo" type="file" hidden>
+        <svg viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 15v4h14v-4"/></svg>
+      </label>
+      <button id="btn-info" class="mini" aria-label="Arquivos no aparelho" title="Arquivos no aparelho">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>
+      </button>
+      <button class="fechar" data-fecha="painel" aria-label="Fechar">✕</button>
+    </div>
   </header>
   <div class="busca">
     <input id="busca" type="search" placeholder="Buscar furo, processo, terreno…" autocomplete="off">
   </div>
   <div id="arvore" class="arvore"></div>
   <div id="resultados" class="arvore" hidden></div>
-  <footer>
-    <label class="botao-sec">
-      <input id="arquivo" type="file" hidden>
-      Importar pacote ou base offline
-    </label>
-    <button id="btn-info" class="botao-sec info" aria-label="Arquivos no aparelho" title="Arquivos no aparelho">
-      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>
-    </button>
-  </footer>
 </aside>
 
 <!-- arquivos guardados no aparelho -->

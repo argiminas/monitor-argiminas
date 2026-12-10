@@ -3,7 +3,7 @@
    montado pelo Apps Script "monitor-argiminas", que só LÊ o que o monitor-anm e o monitor-dou já geraram. */
 'use strict';
 
-const VERSAO_APP = 'ma-v4';
+const VERSAO_APP = 'ma-v5';
 const DADOS_API = 'https://api.github.com/repos/argiminas/monitor-argiminas-dados/contents/';
 const ORDEM_EMPRESAS = ['Argiminas', 'Venezia', 'Fontana', 'Rio Morto', 'Brasinor', 'Minertrans'];
 const params = new URLSearchParams(location.search);
@@ -277,15 +277,15 @@ function desenhaInicio() {
       <button class="botao principal largo" id="btn-boasvindas">Colar a chave de leitura</button></div>`;
   if (!P) $('#btn-boasvindas').onclick = abreAtualizacao;
 
-  // ---- DOU: a edição mais recente
-  const ult = dou().dias[0];
+  // ---- DOU: só a edição de hoje (o histórico fica na aba DOU)
+  const ult = dou().dias.find((d) => d.data === hojeIso());
   let hd = `<div class="cartao atu"><button class="atu-cab" data-vai="dou"><div class="icone">${IC_DOU}</div>
-    <div><div class="t">DOU</div><div class="meta">${ult ? esc(rotuloDia(ult.data)) + (ult.extra ? ' · edição extra' : '') + ' · ' + plural(contaAtos(ult), 'ato', 'atos') : 'sem recortes'}</div></div>
+    <div><div class="t">DOU</div><div class="meta">${ult ? 'Hoje' + (ult.extra ? ' · edição extra' : '') + ' · ' + plural(contaAtos(ult), 'ato', 'atos') : 'nada hoje'}</div></div>
     <span class="mais">ver tudo ›</span></button>`;
   if (!P) hd += '<div class="vazio">Os dados ainda não chegaram.</div>';
-  else if (!ult) hd += '<div class="vazio">Nenhum recorte nos últimos 60 dias.</div>';
+  else if (!ult) hd += '<div class="vazio">Nenhum recorte do DOU hoje.</div>';
   else {
-    const iDia = 0;
+    const iDia = dou().dias.indexOf(ult);
     const linhas = [];
     ult.alertas.forEach((a) => linhas.push(itemDouInicio(iDia, `<span class="marca-emp">${esc(a.titulo)}</span>`, a.texto, a.link, true)));
     (ult.blocos || []).forEach((b) => b.empresas.filter((e) => e.texto && !ult.alertas.some((a) => a.titulo === e.nome))
@@ -297,20 +297,17 @@ function desenhaInicio() {
   }
   $('#atu-dou').innerHTML = hd + '</div>';
 
-  // ---- ANM: novidades do último dia + prazos da semana
-  const abertos = prazosAbertos();
-  const semana = abertos.filter((p) => p.n !== null && p.n <= 7);
-  let dia = hojeIso();
-  let nov = novidadesDoDia(dia);
-  if (!nov.total) { dia = ultimoDiaComNovidade(); nov = dia ? novidadesDoDia(dia) : nov; }
+  // ---- ANM: só as novidades de hoje e os prazos que vencem hoje (o histórico fica na aba ANM)
+  const semana = prazosAbertos().filter((p) => p.n === 0);
+  const nov = novidadesDoDia(hojeIso());
   let ha = `<div class="cartao atu"><button class="atu-cab" data-vai="anm" data-aba="hoje"><div class="icone">${IC_ANM}</div>
-    <div><div class="t">ANM</div><div class="meta">${P ? (nov.total ? esc(rotuloDia(dia)) + ' · ' + plural(nov.total, 'novidade', 'novidades') : 'nada novo') + (anm().atualizado ? ' · lida ' + esc(anm().atualizado.slice(0, 5)) : '') : 'sem dados'}</div></div>
+    <div><div class="t">ANM</div><div class="meta">${P ? (nov.total ? 'Hoje · ' + plural(nov.total, 'novidade', 'novidades') : 'nada novo hoje') + (anm().atualizado ? ' · lida ' + esc(anm().atualizado.slice(0, 5)) : '') : 'sem dados'}</div></div>
     <span class="mais">ver tudo ›</span></button>`;
   if (P) {
     const itens = [...semana.map((z) => itemPrazo(z)), ...nov.docs.map((d) => itemDoc(d)), ...nov.ands.map((a) => itemAnd(a))];
     ha += itens.length ? `<div class="lista" style="padding:0">${itens.slice(0, 5).join('')}</div>`
       + (itens.length > 5 ? `<button class="botao largo" data-vai="anm" data-aba="hoje" style="margin-top:6px">Mais ${itens.length - 5} na ANM</button>` : '')
-      : '<div class="vazio">Nada novo nos processos das empresas.</div>';
+      : '<div class="vazio">Nada novo hoje nos processos das empresas.</div>';
     if (anm().aviso) ha += `<div class="aviso-anm">⚠ ${esc(anm().aviso)}</div>`;
   } else ha += '<div class="vazio">Os dados ainda não chegaram.</div>';
   $('#atu-anm').innerHTML = ha + '</div>';

@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icones/icone-180.png">
 <link rel="icon" href="icones/icone-192.png">
 <script>/* tema antes de desenhar (sem piscar) */ try { var t = localStorage.getItem('ma-tema'); if (t) document.documentElement.dataset.tema = t; } catch (e) {}</script>
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 
@@ -31,8 +31,10 @@
     <div id="boas-vindas"></div>
     <div class="hora-br" id="relogios"></div>
     <h2>Atualizações</h2>
-    <div id="atu-dou"></div>
-    <div id="atu-anm"></div>
+    <div class="atu-grade">
+      <div id="atu-dou"></div>
+      <div id="atu-anm"></div>
+    </div>
   </section>
 
   <!-- ANM -->
@@ -84,6 +86,6 @@
 </section>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

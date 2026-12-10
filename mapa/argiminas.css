@@ -14,3 +14,7 @@ html, body { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', Inte
 .painel h1 { font-size: 24px; }
 .painel { border-radius: 0 24px 24px 0; }
 .botao, .botao.redondo { box-shadow: 0 6px 20px rgba(0,0,0,.30); }
+.acoes-painel { display: flex; align-items: center; gap: 8px; }
+.acoes-painel .mini { width: 32px; height: 32px; border-radius: 50%; border: 0; display: grid; place-items: center; background: var(--vidro-claro); color: var(--texto-2); cursor: pointer; padding: 0; }
+.acoes-painel .mini svg { width: 18px; height: 18px; }
+.arvore { padding-bottom: calc(var(--base) + 16px); }
