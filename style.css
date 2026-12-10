@@ -24,7 +24,7 @@ a { color: inherit; text-decoration: none; }
 
 /* ---------- topo */
 header { position: sticky; top: 0; z-index: 900; display: flex; align-items: center; gap: 10px;
-  padding: calc(env(safe-area-inset-top) + 12px) 20px 10px; max-width: 560px; margin: 0 auto;
+  padding: calc(var(--barra-ios) + 6px) 20px 10px; max-width: 560px; margin: 0 auto;
   background: color-mix(in srgb, var(--fundo) 88%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
 .topo-fundo { position: sticky; top: 0; z-index: 899; }
 .simbolo { width: 40px; height: auto; display: block; }
@@ -144,7 +144,7 @@ nav .ponto { position: absolute; top: 5px; left: calc(50% + 9px); width: 8px; he
 /* ---------- folha (detalhes) */
 .veu { position: fixed; inset: 0; background: rgba(0,0,0,.32); z-index: 2000; opacity: 0; pointer-events: none; transition: opacity .2s; }
 .veu.aberto { opacity: 1; pointer-events: auto; }
-.folha { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2001; max-width: 560px; margin: 0 auto; max-height: min(calc(92% + var(--falta)), calc(100% + var(--falta) - env(safe-area-inset-top) - 14px));
+.folha { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2001; max-width: 560px; margin: 0 auto; max-height: min(calc(92% + var(--falta)), calc(100% + var(--falta) - var(--barra-ios) - 10px));
   background: var(--fundo); border-radius: 24px 24px 0 0; transform: translateY(105%); transition: transform .28s cubic-bezier(.2,.8,.2,1);
   display: flex; flex-direction: column; box-shadow: 0 -10px 40px rgba(0,0,0,.18); }
 .folha.aberta { transform: none; }
@@ -192,7 +192,7 @@ nav .ponto { position: absolute; top: 5px; left: calc(50% + 9px); width: 8px; he
 /* ---------- leitor de PDF */
 .leitor { position: fixed; inset: 0; bottom: calc(0px - var(--falta)); z-index: 2500; background: var(--cinza-cl); display: flex; flex-direction: column; }
 .leitor[hidden] { display: none; }
-.leitor-cab { display: flex; align-items: center; gap: 8px; padding: calc(env(safe-area-inset-top) + 8px) 12px 8px; background: var(--fundo); border-bottom: 1px solid var(--linha); }
+.leitor-cab { display: flex; align-items: center; gap: 8px; padding: calc(var(--barra-ios) + 4px) 12px 8px; background: var(--fundo); border-bottom: 1px solid var(--linha); }
 .leitor-cab .fechar { width: 36px; height: 36px; border-radius: 50%; background: var(--cinza-cl); font-size: 17px; color: var(--cinza-med); flex-shrink: 0; }
 .leitor-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .leitor-t b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -226,3 +226,11 @@ nav .ponto { position: absolute; top: 5px; left: calc(50% + 9px); width: 8px; he
 .pdfs .botao span { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
 .pdfs .botao b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pdfs .botao small { font-size: 11.5px; font-weight: 500; opacity: .7; }
+
+/* ---------- faixa do relógio do iPhone
+   Nos iPhones com o sistema novo, o próprio iPhone embaça tudo o que fica na faixa do relógio e um pouco abaixo dela.
+   Por isso essa faixa fica sempre com uma cor lisa (tampa) e nada do app começa dentro dela. */
+:root { --barra-ios: calc(env(safe-area-inset-top, 0px) + 14px); }
+.tampa-ios { position: fixed; left: 0; right: 0; top: 0; height: var(--barra-ios); background: var(--fundo); z-index: 2600; pointer-events: none; }
+body.modo-mapa .tampa-ios { background: #111113; }
+body:has(#leitor:not([hidden])) .tampa-ios { background: var(--fundo); }
