@@ -3,7 +3,7 @@
    montado pelo Apps Script "monitor-argiminas", que só LÊ o que o monitor-anm e o monitor-dou já geraram. */
 'use strict';
 
-const VERSAO_APP = 'ma-v6';
+const VERSAO_APP = 'ma-v7';
 const DADOS_API = 'https://api.github.com/repos/argiminas/monitor-argiminas-dados/contents/';
 const ORDEM_EMPRESAS = ['Argiminas', 'Venezia', 'Fontana', 'Rio Morto', 'Brasinor', 'Minertrans'];
 const params = new URLSearchParams(location.search);
@@ -424,10 +424,10 @@ function desenhaDou() {
       <summary><div><div class="t">${esc(rotuloDia(d.data))}${d.extra ? ' · edição extra' : ''}</div><div class="meta">${dataLonga(d.data)} · ${plural(n, 'ato', 'atos')}</div></div>
         ${d.alertas.length ? `<span class="pilula v" style="margin-left:auto">${plural(d.alertas.length, 'empresa', 'empresas')}</span>` : '<span style="margin-left:auto"></span>'}<span class="seta" style="margin-left:6px">›</span></summary>
       <div class="conteudo">
+        ${d.arquivos.length ? `<div class="pdfs">${d.arquivos.map((a, k) => `<button class="botao" data-dia="${i}" data-pdf="" data-arq="${k}">${IC.arquivo}<span><b>${esc(rotuloPdf(a.nome).replace(/^PDF /, ''))}</b><small>PDF · ${String(a.mb).replace('.', ',')} MB</small></span></button>`).join('')}</div>` : ''}
         ${d.alertas.length ? `<div class="cartao atencao" style="padding:12px 14px;box-shadow:none"><div class="rotulo">Empresas do grupo</div>${d.alertas.map((a) => `<div style="margin-top:6px"><b>${esc(a.titulo)}</b> — ${esc(a.texto)} ${botaoPdf(a.link, a.texto)}</div>`).join('')}</div>` : ''}
         ${blocos || '<p class="nota">Nada do Ministério de Minas e Energia nem das empresas neste dia.</p>'}
         ${d.outros ? `<p class="nota">${esc(d.outros)}</p>` : ''}
-        ${d.arquivos.length ? `<div class="botoes">${d.arquivos.map((a, k) => `<button class="botao" data-dia="${i}" data-pdf="" data-arq="${k}">${IC.arquivo}${esc(rotuloPdf(a.nome))} · ${String(a.mb).replace('.', ',')} MB</button>`).join('')}</div>` : ''}
       </div></details>`;
   }).join('') + '<p class="rodape">Os PDFs abrem aqui no app e ficam guardados para ver sem internet.</p>';
 }

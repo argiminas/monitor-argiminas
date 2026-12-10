@@ -218,3 +218,10 @@ nav .ponto { position: absolute; top: 5px; left: calc(50% + 9px); width: 8px; he
   nav button { flex-direction: row; justify-content: center; gap: 8px; padding: 8px 0; font-size: 12.5px; }
   nav svg { width: 20px; height: 20px; }
 }
+
+/* PDFs do dia no DOU: em cima, um ao lado do outro */
+.pdfs { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.pdfs .botao { justify-content: flex-start; padding: 9px 12px; text-align: left; }
+.pdfs .botao span { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+.pdfs .botao b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pdfs .botao small { font-size: 11.5px; font-weight: 500; opacity: .7; }
