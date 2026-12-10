@@ -1698,11 +1698,11 @@ mapa.on('load', async () => {
       blob = await dbLer('pacote');
     }
     if (blob) await carregaPacote(blob, origem);
-    else $('#vazio').hidden = false;
+    else if (!chaveDados()) $('#vazio').hidden = false;
   } catch (e) {
     console.error(e);
     aviso('Erro ao abrir o pacote: ' + e.message, 6000);
-    $('#vazio').hidden = false;
+    if (!chaveDados()) $('#vazio').hidden = false;
   }
   mostraAtualizacao();
   setTimeout(() => verificaAtualizacao(), 1500);
