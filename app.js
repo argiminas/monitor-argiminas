@@ -3,9 +3,8 @@
    montado pelo Apps Script "monitor-argiminas", que só LÊ o que o monitor-anm e o monitor-dou já geraram. */
 'use strict';
 
-const VERSAO_APP = 'ma-v1';
+const VERSAO_APP = 'ma-v2';
 const DADOS_API = 'https://api.github.com/repos/argiminas/monitor-argiminas-dados/contents/';
-const SIGMINE = 'https://geo.anm.gov.br/arcgis/rest/services/SIGMINE/dados_anm/MapServer/0/query';
 const ORDEM_EMPRESAS = ['Argiminas', 'Venezia', 'Fontana', 'Rio Morto', 'Brasinor', 'Minertrans'];
 const params = new URLSearchParams(location.search);
 const TESTE = params.get('teste'); // ?teste=1 → usa o pacote guardado pela página teste/ (só no PC)
@@ -63,6 +62,13 @@ function carregaPacoteLocal() {
     const txt = TESTE ? lerPref('ma-teste-pacote') : lerPref('ma-pacote');
     P = txt ? JSON.parse(txt) : null;
   } catch { P = null; }
+  soGrupo();
+}
+// ANM: só as empresas do grupo (o Apps Script já filtra; aqui garante também para pacotes antigos)
+function soGrupo() {
+  if (!P || !P.anm) return;
+  const ok = (x) => ORDEM_EMPRESAS.includes(String(x.empresa || '').trim());
+  ['processos', 'prazos', 'documentos', 'andamentos'].forEach((k) => { P.anm[k] = (P.anm[k] || []).filter(ok); });
 }
 const anm = () => (P && P.anm) || { processos: [], prazos: [], documentos: [], andamentos: [] };
 const dou = () => (P && P.dou) || { dias: [] };
@@ -120,6 +126,8 @@ document.addEventListener('click', (e) => {
   if (d) { e.preventDefault(); abreDocumento(d.dataset.doc); return; }
   const z = e.target.closest('[data-prazo]');
   if (z) { e.preventDefault(); abrePrazo(z.dataset.prazo); return; }
+  const pd = e.target.closest('[data-pdf]');
+  if (pd) { e.preventDefault(); abrePdfDou(pd.dataset.dia, pd.dataset.pdf, pd.dataset.arq, pd.dataset.dica); return; }
   const l = e.target.closest('[data-link]');
   if (l) { e.preventDefault(); abrirLink(l.dataset.link); }
 });
@@ -223,62 +231,93 @@ function abrePrazo(numero) {
 }
 
 // ------------------------------------------------------------ INÍCIO
+const IC_DOU = '<svg viewBox="0 0 24 24"><path d="M4 5h12v14H6a2 2 0 0 1-2-2z"/><path d="M16 8h4v9a2 2 0 0 1-4 0M7 9h6M7 13h6"/></svg>';
+const IC_ANM = '<svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg>';
+
+// relógios: Brasília e o horário do lugar onde o aparelho está
+const TZ_BR = 'America/Sao_Paulo';
+function horaEm(tz, d = new Date()) {
+  const o = { hour: '2-digit', minute: '2-digit' };
+  if (tz) o.timeZone = tz;
+  return d.toLocaleTimeString('pt-BR', o);
+}
+function diaEm(tz, d = new Date()) {
+  const o = { weekday: 'short', day: '2-digit', month: '2-digit' };
+  if (tz) o.timeZone = tz;
+  return d.toLocaleDateString('pt-BR', o).replace('.', '');
+}
+function nomeFuso() {
+  let tz = '';
+  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { /* sem fuso */ }
+  return tz;
+}
+function desenhaRelogios() {
+  const tz = nomeFuso();
+  const agora = new Date();
+  const mesmo = horaEm(TZ_BR, agora) === horaEm(null, agora) && diaEm(TZ_BR, agora) === diaEm(null, agora);
+  const cidade = tz ? tz.split('/').pop().replace(/_/g, ' ') : 'aqui';
+  $('#relogios').innerHTML = `
+    <div class="relogio"><div class="r">Brasília</div><div class="h">${horaEm(TZ_BR, agora)}</div><div class="d">${diaEm(TZ_BR, agora)}</div></div>
+    <div class="relogio local"><div class="r">Local · ${esc(mesmo ? 'mesmo horário' : cidade)}</div><div class="h">${horaEm(null, agora)}</div><div class="d">${diaEm(null, agora)}</div></div>`;
+}
+
 function desenhaInicio() {
   const h = new Date().getHours();
   $('#saudacao').textContent = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
-  $('#hoje-txt').textContent = dataLonga(hojeIso()).replace(/^./, (c) => c.toUpperCase());
-  $('#boas-vindas').innerHTML = P ? '' : `<div class="cartao" style="margin-bottom:14px">
+  desenhaRelogios();
+  $('#boas-vindas').innerHTML = P ? '' : `<div class="cartao" style="margin-top:14px">
       <div class="t" style="font-weight:600;font-size:16px">Bem-vindo ao monitor da Argiminas</div>
       <p class="sub" style="margin:6px 0 12px">Para os dados aparecerem, cole a chave de leitura uma vez neste aparelho.</p>
       <button class="botao principal largo" id="btn-boasvindas">Colar a chave de leitura</button></div>`;
   if (!P) $('#btn-boasvindas').onclick = abreAtualizacao;
 
+  // ---- DOU: a edição mais recente
+  const ult = dou().dias[0];
+  let hd = `<div class="cartao atu"><button class="atu-cab" data-vai="dou"><div class="icone">${IC_DOU}</div>
+    <div><div class="t">DOU</div><div class="meta">${ult ? esc(rotuloDia(ult.data)) + (ult.extra ? ' · edição extra' : '') + ' · ' + plural(contaAtos(ult), 'ato', 'atos') : 'sem recortes'}</div></div>
+    <span class="mais">ver tudo ›</span></button>`;
+  if (!P) hd += '<div class="vazio">Os dados ainda não chegaram.</div>';
+  else if (!ult) hd += '<div class="vazio">Nenhum recorte nos últimos 60 dias.</div>';
+  else {
+    const iDia = 0;
+    const linhas = [];
+    ult.alertas.forEach((a) => linhas.push(itemDouInicio(iDia, `<span class="marca-emp">${esc(a.titulo)}</span>`, a.texto, a.link, true)));
+    (ult.blocos || []).forEach((b) => b.empresas.filter((e) => e.texto && !ult.alertas.some((a) => a.titulo === e.nome))
+      .forEach((e) => linhas.push(itemDouInicio(iDia, `<span class="marca-emp">${esc(e.nome)}</span>`, e.texto, e.link, true))));
+    (ult.blocos || []).forEach((b) => b.itens.forEach((it) => linhas.push(itemDouInicio(iDia, esc(it.titulo), it.texto, it.link, false))));
+    hd += linhas.length ? `<div class="lista" style="padding:0">${linhas.slice(0, 4).join('')}</div>`
+      + (linhas.length > 4 ? `<button class="botao largo" data-vai="dou" style="margin-top:6px">Mais ${linhas.length - 4} no DOU</button>` : '')
+      : '<div class="vazio">Nada do Ministério de Minas e Energia nem das empresas.</div>';
+  }
+  $('#atu-dou').innerHTML = hd + '</div>';
+
+  // ---- ANM: novidades do último dia + prazos da semana
   const abertos = prazosAbertos();
   const semana = abertos.filter((p) => p.n !== null && p.n <= 7);
-  const novos = novidadesDoDia(hojeIso());
-  const dh = douHoje();
-  const atos = dh ? contaAtos(dh) : null;
-  $('#kpis').innerHTML = `
-    <button class="cartao kpi ${semana.length ? 'alerta' : ''}" data-vai="anm" data-aba="prazos"><div class="num">${P ? semana.length : '–'}</div><div class="rot">${semana.length === 1 ? 'prazo' : 'prazos'} em até 7 dias</div></button>
-    <button class="cartao kpi" data-vai="anm" data-aba="hoje"><div class="num">${P ? novos.docs.length : '–'}</div><div class="rot">${novos.docs.length === 1 ? 'documento novo' : 'documentos novos'} na ANM hoje</div></button>
-    <button class="cartao kpi ${dh && dh.alertas.length ? 'alerta' : ''}" data-vai="dou"><div class="num">${atos ?? '–'}</div><div class="rot">${dh ? 'atos no DOU de hoje' : 'DOU de hoje ainda não chegou'}</div></button>
-    <button class="cartao kpi" data-vai="anm" data-aba="processos"><div class="num">${P ? anm().processos.length : '–'}</div><div class="rot">processos monitorados</div></button>`;
-
-  // atenção: empresas no DOU de hoje e aviso do monitor-anm
-  let at = '';
-  if (dh && dh.alertas.length) {
-    at += `<button class="cartao atencao" data-vai="dou" style="width:100%;text-align:left;margin-bottom:12px">
-      <div class="rotulo">⚠ Atenção no DOU de hoje</div>
-      ${dh.alertas.map((a) => `<div style="margin-top:4px"><b>${esc(a.titulo)}</b> — ${esc(a.texto)}</div>`).join('')}</button>`;
-  }
-  if (P && anm().aviso) at += `<div class="cartao atencao" style="margin-bottom:12px"><div class="rotulo">⚠ Monitor ANM</div>${esc(anm().aviso)}</div>`;
-  $('#atencao-inicio').innerHTML = at;
-
+  let dia = hojeIso();
+  let nov = novidadesDoDia(dia);
+  if (!nov.total) { dia = ultimoDiaComNovidade(); nov = dia ? novidadesDoDia(dia) : nov; }
+  let ha = `<div class="cartao atu"><button class="atu-cab" data-vai="anm" data-aba="hoje"><div class="icone">${IC_ANM}</div>
+    <div><div class="t">ANM</div><div class="meta">${P ? (nov.total ? esc(rotuloDia(dia)) + ' · ' + plural(nov.total, 'novidade', 'novidades') : 'nada novo') + (anm().atualizado ? ' · lida ' + esc(anm().atualizado.slice(0, 5)) : '') : 'sem dados'}</div></div>
+    <span class="mais">ver tudo ›</span></button>`;
   if (P) {
-    const partes = [];
-    partes.push(novos.docs.length ? plural(novos.docs.length, 'documento novo hoje', 'documentos novos hoje') : 'nada novo hoje');
-    if (semana.length) partes.push(plural(semana.length, 'prazo nesta semana', 'prazos nesta semana'));
-    $('#res-anm').textContent = partes.join(' · ');
-    const ult = dou().dias[0];
-    $('#res-dou').textContent = dh ? `DOU de hoje: ${plural(atos, 'ato', 'atos')}${dh.alertas.length ? ` · ${plural(dh.alertas.length, 'alerta', 'alertas')}` : ''}`
-      : ult ? `Último: ${rotuloDia(ult.data).toLowerCase()} (${plural(contaAtos(ult), 'ato', 'atos')})` : 'Sem recortes nos últimos 60 dias';
-    $('#res-mapa').textContent = `Áreas dos ${anm().processos.length} processos (SIGMINE)`;
-  }
-  $('#ponto-anm').style.display = novos.total ? 'block' : 'none';
-  $('#ponto-dou').style.display = dh && dh.alertas.length ? 'block' : 'none';
+    const itens = [...semana.map((z) => itemPrazo(z)), ...nov.docs.map((d) => itemDoc(d)), ...nov.ands.map((a) => itemAnd(a))];
+    ha += itens.length ? `<div class="lista" style="padding:0">${itens.slice(0, 5).join('')}</div>`
+      + (itens.length > 5 ? `<button class="botao largo" data-vai="anm" data-aba="hoje" style="margin-top:6px">Mais ${itens.length - 5} na ANM</button>` : '')
+      : '<div class="vazio">Nada novo nos processos das empresas.</div>';
+    if (anm().aviso) ha += `<div class="aviso-anm">⚠ ${esc(anm().aviso)}</div>`;
+  } else ha += '<div class="vazio">Os dados ainda não chegaram.</div>';
+  $('#atu-anm').innerHTML = ha + '</div>';
 
-  // próximo prazo
-  const prox = abertos.find((p) => p.n !== null && p.n >= 0) || abertos.find((p) => p.n !== null);
-  if (prox) {
-    const total = prox.dataDoc && prox.limiteIso ? Math.max(1, diasAte(prox.limiteIso) - diasAte(isoBR(prox.dataDoc))) : 30;
-    const pct = Math.min(100, Math.max(4, 100 - (prox.n / total) * 100));
-    $('#proximo').innerHTML = `<h2>Próximo prazo <a class="mais" data-vai="anm" data-aba="prazos">ver todos</a></h2>
-      <button class="cartao" data-prazo="${esc(prox.doc)}" style="width:100%;text-align:left">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div class="t" style="font-weight:600;font-size:16px">${esc(prox.processo)} · ${esc(prox.empresa)}</div>${pilulaPrazo(prox)}</div>
-        <div style="color:var(--cinza-med);font-size:13.5px;margin-top:6px">${esc(prox.exigencia)}</div>
-        <div class="barra"><b style="width:${pct}%"></b></div>
-        <div style="color:var(--cinza-med);font-size:12px;margin-top:6px">até ${esc(prox.limite)}</div></button>`;
-  } else $('#proximo').innerHTML = P ? '<h2>Próximo prazo</h2><div class="cartao vazio">Nenhum prazo em aberto com data. 🎉</div>' : '';
+  $('#ponto-anm').style.display = novidadesDoDia(hojeIso()).total ? 'block' : 'none';
+  const dh = douHoje();
+  $('#ponto-dou').style.display = dh && dh.alertas.length ? 'block' : 'none';
+}
+function itemDouInicio(iDia, tituloHtml, texto, link, destaque) {
+  const pg = paginaDoLink(link);
+  return `<button class="item toca" data-dia="${iDia}" data-pdf="${esc(link || '')}" data-dica="${esc(dicaDe(texto))}"><div class="corpo">
+    <div class="t">${tituloHtml}</div>${texto ? `<div class="d${destaque ? ' cheio' : ''}">${esc(texto)}</div>` : ''}</div>
+    <div class="dir"><span class="pilula ${destaque ? 'v' : ''}">PDF${pg ? ' p. ' + pg : ''}</span></div></button>`;
 }
 
 // ------------------------------------------------------------ ANM
@@ -352,6 +391,15 @@ function desenhaAnm() {
 }
 
 // ------------------------------------------------------------ DOU
+// número da página original do DOU que está no link do item (…&jornal=515&pagina=120)
+function paginaDoLink(link) { const m = /[?&]pagina=(\d+)/.exec(link || ''); return m ? Number(m[1]) : null; }
+function jornalDoLink(link) { const m = /[?&]jornal=(\d+)/.exec(link || ''); return m ? Number(m[1]) : null; }
+// palavras que ajudam a achar o item dentro do PDF, se a página não bater: nº de processo ou de ato
+function dicaDe(texto) {
+  const t = String(texto || '');
+  const m = /\d{3}\.\d{3}\/\d{4}/.exec(t) || /\d{5}\.\d{6}\/\d{4}-\d{2}/.exec(t) || /n[ºo°]\s*[\d.]+\/\d{4}/i.exec(t);
+  return m ? m[0] : '';
+}
 function desenhaDou() {
   const el = $('#dou-conteudo');
   const dias = dou().dias;
@@ -360,164 +408,224 @@ function desenhaDou() {
   $('#dou-sub').textContent = `Seções 1 e 3 · ${plural(dias.length, 'edição', 'edições')} nos últimos 60 dias`;
   el.innerHTML = dias.map((d, i) => {
     const n = contaAtos(d);
-    const ato = (it) => `<div class="ato"><div class="t">${esc(it.titulo)}</div>${it.texto ? `<div class="d">${esc(it.texto)}</div>` : ''}
-      ${it.link ? `<a class="link-dou" data-link="${esc(it.link)}" href="#">Ver no DOU ↗</a>` : ''}</div>`;
+    const botaoPdf = (link, texto) => link ? `<a class="link-dou" href="#" data-dia="${i}" data-pdf="${esc(link)}" data-dica="${esc(dicaDe(texto))}">Abrir no PDF${paginaDoLink(link) ? ' (p. ' + paginaDoLink(link) + ')' : ''} ›</a>` : '';
+    const ato = (it) => `<div class="ato"><div class="t">${esc(it.titulo)}</div>${it.texto ? `<div class="d">${esc(it.texto)}</div>` : ''}${botaoPdf(it.link, it.texto)}</div>`;
     const blocos = d.blocos.map((b) => {
       const emp = b.empresas.filter((e) => e.texto);
       if (!b.itens.length && !emp.length) return '';
       return `<div class="bloco-t">${esc(b.titulo)}</div>
-        ${emp.map((e) => `<div class="ato empresa"><div class="t">${esc(e.nome)}</div><div class="d">${esc(e.texto)}</div>${e.link ? `<a class="link-dou" data-link="${esc(e.link)}" href="#">Ver no DOU ↗</a>` : ''}</div>`).join('')}
+        ${emp.map((e) => `<div class="ato empresa"><div class="t">${esc(e.nome)}</div><div class="d">${esc(e.texto)}</div>${botaoPdf(e.link, e.texto)}</div>`).join('')}
         ${b.itens.map(ato).join('')}`;
     }).join('');
     return `<details class="cartao dia" ${i === 0 ? 'open' : ''}>
       <summary><div><div class="t">${esc(rotuloDia(d.data))}${d.extra ? ' · edição extra' : ''}</div><div class="meta">${dataLonga(d.data)} · ${plural(n, 'ato', 'atos')}</div></div>
-        ${d.alertas.length ? `<span class="pilula v" style="margin-left:auto">${plural(d.alertas.length, 'alerta', 'alertas')}</span>` : '<span style="margin-left:auto"></span>'}<span class="seta" style="margin-left:6px">›</span></summary>
+        ${d.alertas.length ? `<span class="pilula v" style="margin-left:auto">${plural(d.alertas.length, 'empresa', 'empresas')}</span>` : '<span style="margin-left:auto"></span>'}<span class="seta" style="margin-left:6px">›</span></summary>
       <div class="conteudo">
-        ${d.alertas.length ? `<div class="cartao atencao" style="padding:12px 14px;box-shadow:none"><div class="rotulo">⚠ Atenção</div>${d.alertas.map((a) => `<div style="margin-top:6px"><b>${esc(a.titulo)}</b> — ${esc(a.texto)}${a.link ? ` <a class="link-dou" data-link="${esc(a.link)}" href="#">Ver no DOU ↗</a>` : ''}</div>`).join('')}</div>` : ''}
+        ${d.alertas.length ? `<div class="cartao atencao" style="padding:12px 14px;box-shadow:none"><div class="rotulo">Empresas do grupo</div>${d.alertas.map((a) => `<div style="margin-top:6px"><b>${esc(a.titulo)}</b> — ${esc(a.texto)} ${botaoPdf(a.link, a.texto)}</div>`).join('')}</div>` : ''}
         ${blocos || '<p class="nota">Nada do Ministério de Minas e Energia nem das empresas neste dia.</p>'}
         ${d.outros ? `<p class="nota">${esc(d.outros)}</p>` : ''}
-        ${d.arquivos.length ? `<div class="botoes">${d.arquivos.map((a) => `<button class="botao" data-link="${esc(a.url)}">${IC.arquivo}${esc(rotuloPdf(a.nome))} · ${String(a.mb).replace('.', ',')} MB</button>`).join('')}</div>` : ''}
+        ${d.arquivos.length ? `<div class="botoes">${d.arquivos.map((a, k) => `<button class="botao" data-dia="${i}" data-pdf="" data-arq="${k}">${IC.arquivo}${esc(rotuloPdf(a.nome))} · ${String(a.mb).replace('.', ',')} MB</button>`).join('')}</div>` : ''}
       </div></details>`;
-  }).join('') + '<p class="rodape">Os PDFs abrem no Google Drive (precisa de internet e da conta Google com acesso).</p>';
+  }).join('') + '<p class="rodape">Os PDFs abrem aqui no app e ficam guardados para ver sem internet.</p>';
 }
 function rotuloPdf(nome) { const m = /secao0?(\d)(?:_extra_?([A-Z]))?/i.exec(nome || ''); return m ? `PDF Seção ${m[1]}${m[2] ? ' extra ' + m[2] : ''}` : 'PDF'; }
 
-// ------------------------------------------------------------ MAPA (online, áreas do SIGMINE)
-let mapa = null, camadaAreas = null, camadaPontos = null, baseAtual = null;
-const camadasBase = {};
-const areasPorProc = {};
-function avisoMapa(txt, ms) {
-  const a = $('#mapa-aviso');
-  a.textContent = txt || ''; a.style.display = txt ? 'block' : 'none';
-  clearTimeout(avisoMapa.t);
-  if (txt && ms) avisoMapa.t = setTimeout(() => (a.style.display = 'none'), ms);
+// ------------------------------------------------------------ leitor de PDF (dentro do app)
+// Os PDFs vêm do repositório privado (ramo "pdf"), com a mesma chave de leitura, e ficam guardados
+// no aparelho. Nada de Google Drive nem de site do governo (bloqueado fora do Brasil).
+const CACHE_PDF = 'ma-pdf';
+let pdfjs = null;
+async function carregaPdfjs() {
+  if (!pdfjs) {
+    pdfjs = await import('./vendor/pdfjs/pdf.min.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL('vendor/pdfjs/pdf.worker.min.mjs', location.href).href;
+  }
+  return pdfjs;
 }
-function montaMapa() {
-  if (mapa || !window.L) return;
-  mapa = L.map('mapa', { zoomControl: false, attributionControl: true, preferCanvas: false }).setView([-28.4, -49.3], 9);
-  camadasBase.ruas = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
-  camadasBase.satelite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Esri, Maxar' });
-  trocaBase(lerPref('ma-base', 'ruas'));
-  camadaAreas = L.featureGroup().addTo(mapa);
-  camadaPontos = L.featureGroup();
-  mapa.on('zoomend', mostraPontos);
-  desenhaAreas();
+const chaveCachePdf = (caminho) => new Request(new URL('__pdf/' + caminho, location.href).href);
+async function bytesPdf(caminho) {
+  const c = 'caches' in window ? await caches.open(CACHE_PDF) : null;
+  const guardado = c && await c.match(chaveCachePdf(caminho));
+  if (guardado) return new Uint8Array(await guardado.arrayBuffer());
+  if (TESTE) { const r = await fetch('../teste/pdf/' + caminho.split('/').pop()); if (!r.ok) throw new Error('sem PDF de teste'); return new Uint8Array(await r.arrayBuffer()); }
+  if (!navigator.onLine) throw new Error('offline');
+  const r = await fetch(DADOS_API + caminho.split('/').map(encodeURIComponent).join('/') + '?ref=pdf', {
+    headers: { Accept: 'application/vnd.github.raw', Authorization: 'Bearer ' + chaveDados() },
+  });
+  if (!r.ok) throw new Error(r.status === 404 ? 'ainda não chegou' : 'HTTP ' + r.status);
+  const buf = await r.arrayBuffer();
+  if (c) await c.put(chaveCachePdf(caminho), new Response(buf, { headers: { 'content-type': 'application/pdf' } }));
+  return new Uint8Array(buf);
 }
-function trocaBase(b) {
-  if (!camadasBase[b]) b = 'ruas';
-  if (baseAtual) mapa.removeLayer(camadasBase[baseAtual]);
-  camadasBase[b].addTo(mapa).bringToBack();
-  baseAtual = b; gravarPref('ma-base', b);
-  $$('#camadas button').forEach((x) => x.classList.toggle('on', x.dataset.base === b));
-}
-$('#camadas').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) trocaBase(b.dataset.base); });
-$('#btn-tudo').addEventListener('click', () => { if (camadaAreas && camadaAreas.getLayers().length) mapa.fitBounds(camadaAreas.getBounds(), { padding: [30, 30] }); });
-let marcaLocal = null;
-$('#btn-local').addEventListener('click', () => {
-  if (!navigator.geolocation) { toast('Este aparelho não informou a localização.'); return; }
-  navigator.geolocation.getCurrentPosition((pos) => {
-    const ll = [pos.coords.latitude, pos.coords.longitude];
-    if (marcaLocal) marcaLocal.setLatLng(ll);
-    else marcaLocal = L.circleMarker(ll, { radius: 8, color: '#fff', weight: 3, fillColor: '#1E88E5', fillOpacity: 1 }).addTo(mapa);
-    mapa.setView(ll, Math.max(mapa.getZoom(), 14));
-  }, () => toast('Não deu para pegar a localização (permita no Safari).'), { enableHighAccuracy: true, timeout: 12000 });
-});
-
-function areasGuardadas() { try { return JSON.parse(lerPref('ma-areas', '{}')); } catch { return {}; } }
-async function buscaAreas(forcar = false) {
-  const guard = areasGuardadas();
-  const nums = anm().processos.map((p) => p.processo).filter(Boolean);
-  const chaveLista = nums.map(digitos).sort().join(',');
-  const fresco = guard.quando && (Date.now() - guard.quando < 7 * 864e5) && guard.lista === chaveLista;
-  if (!forcar && fresco) return guard.geo;
-  if (!navigator.onLine || !nums.length) return guard.geo || null;
-  const lista = nums.map((n) => `'${n.replace(/\./g, '')}'`).join(',');
-  const corpo = new URLSearchParams({ where: `PROCESSO IN (${lista})`, outFields: 'PROCESSO,FASE,NOME,SUBS,USO,AREA_HA,UF,ULT_EVENTO',
-    returnGeometry: 'true', outSR: '4326', geometryPrecision: '6', f: 'geojson' });
+// guarda no aparelho os PDFs das últimas edições (para ver sem internet) e apaga os que saíram do pacote
+async function guardaPdfs() {
+  if (TESTE || !('caches' in window) || !chaveDados() || !navigator.onLine) return;
   try {
-    avisoMapa('Buscando as áreas no SIGMINE (ANM)…');
-    const r = await fetch(SIGMINE, { method: 'POST', body: corpo });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const geo = await r.json();
-    if (!geo.features) throw new Error('resposta sem áreas');
-    gravarPref('ma-areas', JSON.stringify({ quando: Date.now(), lista: chaveLista, geo }));
-    avisoMapa('');
-    return geo;
+    const c = await caches.open(CACHE_PDF);
+    const todos = new Set(dou().dias.flatMap((d) => d.arquivos.map((a) => a.caminho)).filter(Boolean));
+    for (const k of await c.keys()) { const cam = decodeURIComponent(k.url.split('/__pdf/')[1] || ''); if (!todos.has(cam)) await c.delete(k); }
+    for (const d of dou().dias.slice(0, 5)) for (const a of d.arquivos) if (a.caminho) await bytesPdf(a.caminho).catch(() => {});
+  } catch (e) { console.error(e); }
+}
+
+const leitor = { doc: null, zoom: 1, alvo: 1, obs: null, token: 0 };
+function avisoLeitor(txt) { const a = $('#leitor-aviso'); a.textContent = txt || ''; a.style.display = txt ? 'block' : 'none'; }
+function fechaLeitor() {
+  $('#leitor').hidden = true;
+  leitor.token++;
+  if (leitor.obs) leitor.obs.disconnect();
+  if (leitor.doc) leitor.doc.destroy();
+  leitor.doc = null;
+  $('#leitor-paginas').innerHTML = '';
+}
+$('#leitor-fechar').addEventListener('click', fechaLeitor);
+$('#leitor-mais').addEventListener('click', () => mudaZoom(1.25));
+$('#leitor-menos').addEventListener('click', () => mudaZoom(1 / 1.25));
+
+// escolhe o PDF do dia (Seção 1 ou 3, pelo "jornal" do link) e a página certa dentro do recorte
+async function abrePdfDou(iDia, link, iArq, dica) {
+  const d = dou().dias[Number(iDia)];
+  if (!d) return;
+  const arqs = d.arquivos.filter((a) => a.caminho);
+  if (!arqs.length) { toast(d.arquivos.length ? 'Os PDFs deste dia ainda não chegaram no app. Tente mais tarde.' : 'Este dia não tem PDF.', 3500); return; }
+  let lista;
+  if (iArq !== undefined && iArq !== '') lista = [d.arquivos[Number(iArq)]].filter((a) => a && a.caminho);
+  else {
+    const j = jornalDoLink(link);
+    const sec = j === 515 ? 'secao01' : j === 529 ? 'secao02' : j === 530 ? 'secao03' : null;
+    lista = [...arqs].sort((a, b) => (sec && b.nome.includes(sec) ? 1 : 0) - (sec && a.nome.includes(sec) ? 1 : 0));
+  }
+  if (!lista.length) { toast('Este PDF ainda não chegou no app.'); return; }
+  abreLeitor(lista, paginaDoLink(link), dica);
+}
+async function abreLeitor(lista, pagOriginal, dica) {
+  const meu = ++leitor.token;
+  $('#leitor').hidden = false;
+  $('#leitor-paginas').innerHTML = '';
+  $('#leitor-titulo').textContent = rotuloPdf(lista[0].nome);
+  $('#leitor-pag').textContent = '';
+  avisoLeitor('Abrindo o PDF…');
+  try {
+    const lib = await carregaPdfjs();
+    let escolhido = null, alvo = 1;
+    for (const arq of lista) {
+      const doc = await lib.getDocument({ data: await bytesPdf(arq.caminho), isEvalSupported: false }).promise;
+      if (meu !== leitor.token) { doc.destroy(); return; }
+      const p = pagOriginal ? await paginaNoRecorte(doc, pagOriginal, dica) : 1;
+      if (p || lista.length === 1 || arq === lista[lista.length - 1]) { escolhido = { doc, arq }; alvo = p || 1; break; }
+      doc.destroy();
+    }
+    if (!escolhido) throw new Error('PDF não encontrado');
+    leitor.doc = escolhido.doc; leitor.alvo = alvo;
+    $('#leitor-titulo').textContent = rotuloPdf(escolhido.arq.nome) + ' · ' + escolhido.arq.nome.replace(/^DOU_(\d{4})\.(\d{2})\.(\d{2}).*$/, '$3/$2/$1');
+    avisoLeitor('');
+    await montaPaginas();
   } catch (e) {
     console.error(e);
-    avisoMapa(guard.geo ? 'SIGMINE não respondeu: mostrando as áreas guardadas.' : 'Não deu para buscar as áreas no SIGMINE agora. Tente com internet.', 5000);
-    return guard.geo || null;
+    avisoLeitor(e.message === 'offline' ? 'Sem internet e este PDF ainda não foi guardado no aparelho.'
+      : e.message === 'ainda não chegou' ? 'Este PDF ainda não chegou no app. Tente mais tarde.' : 'Não deu para abrir o PDF (' + e.message + ').');
   }
 }
-function popupArea(props) {
-  const p = procPorNum(props.PROCESSO) || {};
-  const num = p.processo || props.PROCESSO;
-  const ha = props.AREA_HA ? Number(props.AREA_HA).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' ha' : '';
-  return `<div class="t">${esc(num)}</div><div class="meta">${esc(p.empresa || props.NOME || '')}</div>
-    <div style="margin-top:6px">${esc(props.FASE || '')}${props.SUBS ? ' · ' + esc(props.SUBS) : ''}${ha ? ' · ' + ha : ''}</div>
-    ${props.ULT_EVENTO ? `<div class="meta" style="margin-top:4px">Último evento: ${esc(props.ULT_EVENTO)}</div>` : ''}
-    ${p.processo ? `<button class="botao principal largo" data-proc="${esc(p.processo)}">Ver processo</button>` : ''}`;
+// A 1ª página do recorte diz "Páginas originais do DOU: 146 a 153". Daí, a página 150 do DOU é a 6ª do PDF.
+async function paginaNoRecorte(doc, pag, dica) {
+  try {
+    const capa = (await (await doc.getPage(1)).getTextContent()).items.map((i) => i.str).join(' ');
+    const m = /P[áa]ginas originais do DOU:\s*([\d\s,ae]+?)(?:\(|\.|$)/i.exec(capa);
+    if (m) {
+      const faixa = /(\d+)\s*a\s*(\d+)/.exec(m[1]);
+      if (faixa && pag >= +faixa[1] && pag <= +faixa[2]) return Math.min(doc.numPages, pag - +faixa[1] + 2);
+      const nums = (m[1].match(/\d+/g) || []).map(Number);
+      if (!faixa && nums.includes(pag)) return nums.indexOf(pag) + 2;
+    }
+    if (dica) { // não bateu: procura o número do processo/ato nas páginas
+      const alvo = dica.replace(/\s+/g, '');
+      for (let i = 2; i <= doc.numPages; i++) {
+        const t = (await (await doc.getPage(i)).getTextContent()).items.map((x) => x.str).join('').replace(/\s+/g, '');
+        if (t.includes(alvo)) return i;
+      }
+    }
+  } catch (e) { console.error(e); }
+  return null;
 }
-async function desenhaAreas(forcar) {
-  const geo = await buscaAreas(forcar);
-  if (!geo || !mapa) return;
-  camadaAreas.clearLayers();
-  camadaPontos.clearLayers();
-  Object.keys(areasPorProc).forEach((k) => delete areasPorProc[k]);
-  const porUF = {};
-  const opcPopup = { maxWidth: 300, autoPanPaddingTopLeft: L.point(12, 70), autoPanPaddingBottomRight: L.point(70, 110) };
-  L.geoJSON(geo, {
-    style: () => ({ color: '#E30613', weight: 2.2, fillColor: '#E30613', fillOpacity: 0.12 }),
-    onEachFeature: (f, camada) => {
-      const k = digitos(f.properties.PROCESSO);
-      (areasPorProc[k] = areasPorProc[k] || []).push(camada);
-      camada.bindPopup(() => popupArea(f.properties), opcPopup);
-      camada.addTo(camadaAreas);
-      (porUF[f.properties.UF || '?'] = porUF[f.properties.UF || '?'] || []).push(camada);
-      // de longe as áreas ficam minúsculas: um ponto vermelho mostra onde estão
-      L.circleMarker(camada.getBounds().getCenter(), { radius: 6, color: '#fff', weight: 2, fillColor: '#E30613', fillOpacity: 1 })
-        .bindPopup(() => popupArea(f.properties), opcPopup).addTo(camadaPontos);
-    },
-  });
-  if (focoPendente) focaProcesso(focoPendente);
-  else if (!desenhaAreas.ja && camadaAreas.getLayers().length) {
-    // abre no estado com mais áreas (o botão de "ver tudo" mostra todas)
-    const uf = Object.keys(porUF).sort((a, b) => porUF[b].length - porUF[a].length)[0];
-    mapa.fitBounds(L.featureGroup(porUF[uf]).getBounds(), { padding: [30, 30] });
+async function montaPaginas() {
+  const caixa = $('#leitor-paginas');
+  caixa.innerHTML = '';
+  if (leitor.obs) leitor.obs.disconnect();
+  const doc = leitor.doc;
+  const p1 = await doc.getPage(1);
+  const v1 = p1.getViewport({ scale: 1 });
+  const larg = Math.round((caixa.clientWidth - 30) * leitor.zoom);
+  leitor.obs = new IntersectionObserver((ents) => ents.forEach((en) => { if (en.isIntersecting) desenhaPagina(en.target); }), { root: caixa, rootMargin: '600px 0px' });
+  for (let i = 1; i <= doc.numPages; i++) {
+    const div = document.createElement('div');
+    div.className = 'pagina' + (i === leitor.alvo && leitor.alvo > 1 ? ' alvo' : '');
+    div.dataset.n = i;
+    div.style.width = larg + 'px';
+    div.style.height = Math.round(larg * v1.height / v1.width) + 'px';
+    div.innerHTML = `<span class="num">${i}/${doc.numPages}</span>`;
+    caixa.appendChild(div);
+    leitor.obs.observe(div);
   }
-  desenhaAreas.ja = true;
-  mostraPontos();
+  $('#leitor-pag').textContent = leitor.alvo > 1 ? `Página ${leitor.alvo} de ${doc.numPages} (o trecho está marcado em vermelho)` : `${doc.numPages} páginas`;
+  const alvo = caixa.querySelector(`.pagina[data-n="${leitor.alvo}"]`);
+  if (alvo) caixa.scrollTop = alvo.offsetTop - 12;
 }
-function mostraPontos() {
-  if (!mapa) return;
-  const longe = mapa.getZoom() < 12;
-  if (longe && !mapa.hasLayer(camadaPontos)) camadaPontos.addTo(mapa);
-  if (!longe && mapa.hasLayer(camadaPontos)) mapa.removeLayer(camadaPontos);
+async function desenhaPagina(div) {
+  if (div.dataset.ok || !leitor.doc) return;
+  div.dataset.ok = '1';
+  const pag = await leitor.doc.getPage(Number(div.dataset.n));
+  const larg = div.clientWidth;
+  const v = pag.getViewport({ scale: 1 });
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const vp = pag.getViewport({ scale: (larg / v.width) * dpr });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.floor(vp.width); canvas.height = Math.floor(vp.height);
+  div.prepend(canvas);
+  await pag.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.catch(() => {});
 }
-let focoPendente = null;
-function focaProcesso(num) {
-  const cam = areasPorProc[digitos(num)];
-  if (!cam) {
-    focoPendente = num;
-    if (desenhaAreas.ja) { focoPendente = null; avisoMapa(`A área do ${num} não foi encontrada no SIGMINE.`, 4500); }
-    return;
-  }
-  focoPendente = null;
-  const g = L.featureGroup(cam);
-  mapa.fitBounds(g.getBounds(), { padding: [40, 40], maxZoom: 15 });
-  cam.forEach((c) => c.setStyle({ weight: 4, fillOpacity: 0.25 }));
-  setTimeout(() => cam[0].openPopup(), 350);
-  setTimeout(() => cam.forEach((c) => c.setStyle({ weight: 2.2, fillOpacity: 0.12 })), 4000);
+function mudaZoom(f) {
+  if (!leitor.doc) return;
+  const caixa = $('#leitor-paginas');
+  const rel = caixa.scrollTop / Math.max(1, caixa.scrollHeight);
+  leitor.zoom = Math.min(3, Math.max(0.6, leitor.zoom * f));
+  const alvoAntes = leitor.alvo;
+  leitor.alvo = -1; // não volta para o trecho ao mudar o zoom
+  montaPaginas().then(() => { leitor.alvo = alvoAntes; caixa.scrollTop = rel * caixa.scrollHeight; });
+}
+
+// ------------------------------------------------------------ MAPA (cópia do monitor-earth em mapa/)
+// O mapa é o mesmo do monitor-earth (camadas, bússola, satélite/ruas/relevo, GPS, pontos, régua,
+// compartilhar e base offline), numa moldura. Os dados vêm do monitor-earth-dados (só leitura),
+// com a mesma chave de leitura deste app.
+let molduraMapa = null, focoMapa = null;
+function janelaMapa() { try { return molduraMapa && molduraMapa.contentWindow; } catch { return null; } }
+function configuraMapa() {
+  const w = janelaMapa();
+  if (!w || !w.document || !w.document.documentElement) return;
+  const nav = $('#barra').getBoundingClientRect();
+  w.document.documentElement.style.setProperty('--topo', Math.round(medeCSS('env(safe-area-inset-top, 0px)')) + 'px');
+  w.__baseMae = Math.max(0, Math.round(innerHeight - nav.top + 6)) + 'px';
+  if (typeof w.ajustaAltura === 'function') { try { w.ajustaAltura(); } catch { /* mapa ainda montando */ } }
 }
 function abreMapa(processo) {
-  montaMapa();
-  setTimeout(() => mapa && mapa.invalidateSize(), 400);
-  setTimeout(() => {
-    if (!mapa) return;
-    mapa.invalidateSize();
-    if (!navigator.onLine) avisoMapa('Sem internet: o fundo do mapa não carrega (as áreas guardadas aparecem).', 5000);
-    if (processo) { history.replaceState(null, '', '#mapa'); focaProcesso(processo); }
-  }, 60);
+  if (processo) focoMapa = processo;
+  if (!molduraMapa) {
+    molduraMapa = document.createElement('iframe');
+    molduraMapa.src = 'mapa/index.html';
+    molduraMapa.title = 'Mapa';
+    molduraMapa.setAttribute('allow', 'geolocation; screen-wake-lock; clipboard-write; web-share');
+    molduraMapa.addEventListener('load', () => { configuraMapa(); setTimeout(configuraMapa, 600); enviaFoco(); });
+    $('#mapa-moldura').appendChild(molduraMapa);
+  } else {
+    setTimeout(configuraMapa, 30);
+    enviaFoco();
+  }
+  if (processo) history.replaceState(null, '', '#mapa');
+}
+function enviaFoco() {
+  if (!focoMapa) return;
+  const w = janelaMapa();
+  if (w && typeof w.mapaFocaProcesso === 'function') { w.mapaFocaProcesso(focoMapa); focoMapa = null; }
 }
 
 // ------------------------------------------------------------ atualização automática
@@ -563,11 +671,11 @@ async function verificaAtualizacao(manual = false) {
     if (!novo.anm || !novo.dou) throw new Error('pacote incompleto');
     if (!gravarPref('ma-pacote', txt)) throw new Error('sem espaço no aparelho');
     gravarPref('ma-versao', v.versao);
-    P = novo;
+    P = novo; soGrupo();
     atu.status = `Dados atualizados (de ${quandoGerado(P.gerado)}).`;
     if (manual) toast(atu.status);
     desenhaTudo();
-    if (mapa) desenhaAreas();
+    guardaPdfs();
   } catch (e) {
     console.error(e);
     atu.status = e.message === 'chave' ? 'A chave não funcionou (errada, vencida ou sem acesso). Cole a chave de novo.'
@@ -629,10 +737,28 @@ function ajustaTela() {
   const falta = app && Math.abs(innerWidth - largTela) <= 2 && sobra > 8 && sobra <= 160 ? sobra : 0;
   document.documentElement.style.setProperty('--falta', falta + 'px');
   document.documentElement.style.setProperty('--topo', Math.round($('#topo').getBoundingClientRect().height) + 'px');
-  if (mapa) mapa.invalidateSize();
+  if (molduraMapa) configuraMapa();
 }
 addEventListener('resize', () => setTimeout(ajustaTela, 50));
 addEventListener('orientationchange', () => setTimeout(ajustaTela, 300));
+
+// ------------------------------------------------------------ modo claro / escuro
+const IC_LUA = '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/></svg>';
+const IC_SOL = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>';
+const escuroAgora = () => document.documentElement.dataset.tema ? document.documentElement.dataset.tema === 'escuro' : matchMedia('(prefers-color-scheme: dark)').matches;
+function mostraTema() {
+  const esc = escuroAgora();
+  $('#btn-tema').innerHTML = esc ? IC_SOL : IC_LUA;
+  $('#btn-tema').setAttribute('aria-label', esc ? 'Mudar para o modo claro' : 'Mudar para o modo escuro');
+  $('#cor-tema').setAttribute('content', esc ? '#111113' : '#ffffff');
+}
+$('#btn-tema').addEventListener('click', () => {
+  const novo = escuroAgora() ? 'claro' : 'escuro';
+  document.documentElement.dataset.tema = novo;
+  gravarPref('ma-tema', novo);
+  mostraTema();
+});
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', mostraTema);
 
 // ------------------------------------------------------------ início
 function desenhaTudo() { desenhaInicio(); desenhaAnm(); desenhaDou(); mostraSync(); }
@@ -644,5 +770,7 @@ desenhaTudo();
   if (['anm', 'dou', 'mapa'].includes(h)) vai(h);
 }
 verificaAtualizacao();
-setInterval(() => { if (document.visibilityState === 'visible') { desenhaInicio(); mostraSync(); } }, 60e3);
+setInterval(() => { if (document.visibilityState === 'visible') { desenhaRelogios(); mostraSync(); } }, 15e3);
+mostraTema();
+setTimeout(guardaPdfs, 4000);
 if ('serviceWorker' in navigator && !TESTE) navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -4,8 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>monitor argiminas</title>
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" id="cor-tema">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -13,14 +12,15 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icones/icone-180.png">
 <link rel="icon" href="icones/icone-192.png">
-<link rel="stylesheet" href="vendor/leaflet.css">
-<link rel="stylesheet" href="style.css?v=2">
+<script>/* tema antes de desenhar (sem piscar) */ try { var t = localStorage.getItem('ma-tema'); if (t) document.documentElement.dataset.tema = t; } catch (e) {}</script>
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 
 <header id="topo">
   <img class="simbolo" src="img/simbolo.png" alt="">
   <div class="marca"><img class="marca-img" src="img/marca.png" alt="argiminas"><small>monitor</small></div>
+  <button class="tema" id="btn-tema" aria-label="Modo claro ou escuro"></button>
   <button class="sync" id="sync" aria-label="Atualização dos dados"><i></i><span>—</span></button>
 </header>
 
@@ -28,27 +28,11 @@
   <!-- INÍCIO -->
   <section class="tela ativa" id="t-inicio">
     <h1 id="saudacao">Olá</h1>
-    <p class="sub" id="hoje-txt"></p>
     <div id="boas-vindas"></div>
-    <div id="atencao-inicio"></div>
-    <div class="grade" id="kpis"></div>
-    <h2>Módulos</h2>
-    <button class="cartao modulo" data-vai="anm">
-      <div class="icone"><svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg></div>
-      <div><div class="t">ANM</div><div class="d" id="res-anm">Processos, prazos e documentos</div></div>
-      <span class="seta">›</span>
-    </button>
-    <button class="cartao modulo" data-vai="dou">
-      <div class="icone"><svg viewBox="0 0 24 24"><path d="M4 5h12v14H6a2 2 0 0 1-2-2z"/><path d="M16 8h4v9a2 2 0 0 1-4 0M7 9h6M7 13h6"/></svg></div>
-      <div><div class="t">DOU</div><div class="d" id="res-dou">Recortes do Diário Oficial</div></div>
-      <span class="seta">›</span>
-    </button>
-    <button class="cartao modulo" data-vai="mapa">
-      <div class="icone"><svg viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg></div>
-      <div><div class="t">Mapa</div><div class="d" id="res-mapa">Áreas dos processos</div></div>
-      <span class="seta">›</span>
-    </button>
-    <div id="proximo"></div>
+    <div class="cartao relogios" id="relogios"></div>
+    <h2>Atualizações</h2>
+    <div id="atu-dou"></div>
+    <div id="atu-anm"></div>
   </section>
 
   <!-- ANM -->
@@ -69,17 +53,8 @@
     <div id="dou-conteudo"></div>
   </section>
 
-  <!-- MAPA -->
-  <section class="tela" id="t-mapa">
-    <h1>Mapa</h1>
-    <div id="mapa"></div>
-    <div class="mapa-camada" id="camadas"><button data-base="ruas" class="on">Mapa</button><button data-base="satelite">Satélite</button></div>
-    <div class="mapa-ctl">
-      <button id="btn-tudo" aria-label="Ver todas as áreas"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
-      <button id="btn-local" aria-label="Minha localização"><svg viewBox="0 0 24 24"><path d="m3 11 18-8-8 18-2-8-8-2Z"/></svg></button>
-    </div>
-    <div class="mapa-aviso" id="mapa-aviso"></div>
-  </section>
+  <!-- MAPA: o mapa do monitor-earth (cópia própria, em mapa/) -->
+  <section class="tela" id="t-mapa"><div id="mapa-moldura"></div></section>
 </main>
 
 <nav id="barra">
@@ -95,9 +70,20 @@
   <div class="cab"><div><h3 id="folha-titulo"></h3><div class="meta" id="folha-meta"></div></div><button class="fechar" id="folha-fechar" aria-label="Fechar">✕</button></div>
   <div class="rolagem" id="folha-corpo"></div>
 </div>
+
+<!-- leitor de PDF do DOU (dentro do app) -->
+<section class="leitor" id="leitor" hidden>
+  <div class="leitor-cab">
+    <button class="fechar" id="leitor-fechar" aria-label="Fechar">✕</button>
+    <div class="leitor-t"><b id="leitor-titulo">PDF</b><small id="leitor-pag"></small></div>
+    <button class="zoom" id="leitor-menos" aria-label="Diminuir">−</button>
+    <button class="zoom" id="leitor-mais" aria-label="Aumentar">+</button>
+  </div>
+  <div class="leitor-paginas" id="leitor-paginas"></div>
+  <div class="leitor-aviso" id="leitor-aviso"></div>
+</section>
 <div class="toast" id="toast"></div>
 
-<script src="vendor/leaflet.js"></script>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
