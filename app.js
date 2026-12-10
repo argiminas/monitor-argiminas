@@ -3,7 +3,7 @@
    montado pelo Apps Script "monitor-argiminas", que só LÊ o que o monitor-anm e o monitor-dou já geraram. */
 'use strict';
 
-const VERSAO_APP = 'ma-v9';
+const VERSAO_APP = 'ma-v10';
 const DADOS_API = 'https://api.github.com/repos/argiminas/monitor-argiminas-dados/contents/';
 const ORDEM_EMPRESAS = ['Argiminas', 'Venezia', 'Fontana', 'Rio Morto', 'Brasinor', 'Minertrans'];
 const params = new URLSearchParams(location.search);
@@ -147,7 +147,17 @@ function abreFolha(titulo, meta, html) {
   $('#folha-corpo').scrollTop = 0;
   $('#veu').classList.add('aberto');
   $('#folha').classList.add('aberta');
+  limitaFolha();
 }
+// a folha nunca sobe até a barra do relógio do iPhone (o sistema embaça o que fica embaixo dela)
+function limitaFolha() {
+  const f = $('#folha');
+  f.style.maxHeight = '';
+  const fundo = f.offsetTop + f.offsetHeight; // fim real da folha na tela (sem contar a animação)
+  const topo = medeCSS('env(safe-area-inset-top, 0px)') + 14;
+  f.style.maxHeight = Math.round(Math.min(fundo * 0.92, fundo - topo)) + 'px';
+}
+addEventListener('resize', () => { if ($('#folha').classList.contains('aberta')) limitaFolha(); });
 function fechaFolha() { $('#veu').classList.remove('aberto'); $('#folha').classList.remove('aberta'); }
 $('#veu').addEventListener('click', fechaFolha);
 $('#folha-fechar').addEventListener('click', fechaFolha);
