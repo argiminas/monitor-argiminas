@@ -3,7 +3,7 @@
    montado pelo Apps Script "monitor-argiminas", que só LÊ o que o monitor-anm e o monitor-dou já geraram. */
 'use strict';
 
-const VERSAO_APP = 'ma-v2';
+const VERSAO_APP = 'ma-v3';
 const DADOS_API = 'https://api.github.com/repos/argiminas/monitor-argiminas-dados/contents/';
 const ORDEM_EMPRESAS = ['Argiminas', 'Venezia', 'Fontana', 'Rio Morto', 'Brasinor', 'Minertrans'];
 const params = new URLSearchParams(location.search);
@@ -126,6 +126,13 @@ document.addEventListener('click', (e) => {
   if (d) { e.preventDefault(); abreDocumento(d.dataset.doc); return; }
   const z = e.target.closest('[data-prazo]');
   if (z) { e.preventDefault(); abrePrazo(z.dataset.prazo); return; }
+  const pa = e.target.closest('[data-pdfanm]');
+  if (pa) {
+    e.preventDefault();
+    if (!pa.dataset.pdfanm) { toast('Este documento ainda não chegou no app. Ele chega na próxima atualização (de hora em hora).', 4000); return; }
+    abreLeitor([{ nome: pa.dataset.titulo, caminho: pa.dataset.pdfanm }], null, null, pa.dataset.titulo);
+    return;
+  }
   const pd = e.target.closest('[data-pdf]');
   if (pd) { e.preventDefault(); abrePdfDou(pd.dataset.dia, pd.dataset.pdf, pd.dataset.arq, pd.dataset.dica); return; }
   const l = e.target.closest('[data-link]');
@@ -198,6 +205,10 @@ function abreProcesso(num) {
     ${ands.length ? `<h2>Andamentos (60 dias)</h2><div class="cartao lista">${ands.map((a) => itemAnd(a, false)).join('')}</div>` : ''}
     ${!docs.length && !ands.length ? '<p class="nota">Sem documentos ou andamentos novos nos últimos 60 dias.</p>' : ''}`);
 }
+// documento da ANM: abre aqui no app (cópia em PDF no repositório privado), nunca no Google Drive
+function botaoArquivoAnm(x) {
+  return `<button class="botao principal" data-pdfanm="${esc(x.caminho || '')}" data-titulo="${esc((x.tipo || 'Documento') + ' · ' + (x.processo || ''))}">${IC.arquivo}Abrir documento</button>`;
+}
 function abreDocumento(numero) {
   const d = anm().documentos.find((x) => x.doc === numero);
   if (!d) return;
@@ -209,7 +220,7 @@ function abreDocumento(numero) {
     ${z ? `<div class="exig"><div class="r">Exigência</div><div class="texto-longo" style="margin-top:4px">${esc(z.exigencia)}</div>
       <div class="botoes" style="margin-top:8px">${pilulaPrazo(z)}${z.limiteIso ? `<span class="pilula">até ${esc(z.limite)}</span>` : ''}</div></div>` : ''}
     <div class="botoes">
-      ${d.arquivo ? `<button class="botao principal" data-link="${esc(d.arquivo)}">${IC.arquivo}Abrir arquivo</button>` : ''}
+      ${d.arquivo ? botaoArquivoAnm(d) : ''}
       <button class="botao" data-proc="${esc(d.processo)}">${IC.processo}Ver processo</button>
     </div>`);
 }
@@ -225,7 +236,7 @@ function abrePrazo(numero) {
       ${campo('Trecho do documento', z.trecho, true)}${campo('Situação', z.situacao, true)}
     </div>
     <div class="botoes">
-      ${z.arquivo ? `<button class="botao principal" data-link="${esc(z.arquivo)}">${IC.arquivo}Abrir arquivo</button>` : ''}
+      ${z.arquivo ? botaoArquivoAnm(z) : ''}
       <button class="botao" data-proc="${esc(z.processo)}">${IC.processo}Ver processo</button>
     </div>`);
 }
@@ -462,9 +473,10 @@ async function guardaPdfs() {
   if (TESTE || !('caches' in window) || !chaveDados() || !navigator.onLine) return;
   try {
     const c = await caches.open(CACHE_PDF);
-    const todos = new Set(dou().dias.flatMap((d) => d.arquivos.map((a) => a.caminho)).filter(Boolean));
+    const todos = new Set([...dou().dias.flatMap((d) => d.arquivos.map((a) => a.caminho)), ...anm().documentos.map((d) => d.caminho)].filter(Boolean));
     for (const k of await c.keys()) { const cam = decodeURIComponent(k.url.split('/__pdf/')[1] || ''); if (!todos.has(cam)) await c.delete(k); }
     for (const d of dou().dias.slice(0, 5)) for (const a of d.arquivos) if (a.caminho) await bytesPdf(a.caminho).catch(() => {});
+    for (const d of anm().documentos.slice(0, 30)) if (d.caminho) await bytesPdf(d.caminho).catch(() => {});
   } catch (e) { console.error(e); }
 }
 
@@ -498,11 +510,11 @@ async function abrePdfDou(iDia, link, iArq, dica) {
   if (!lista.length) { toast('Este PDF ainda não chegou no app.'); return; }
   abreLeitor(lista, paginaDoLink(link), dica);
 }
-async function abreLeitor(lista, pagOriginal, dica) {
+async function abreLeitor(lista, pagOriginal, dica, titulo) {
   const meu = ++leitor.token;
   $('#leitor').hidden = false;
   $('#leitor-paginas').innerHTML = '';
-  $('#leitor-titulo').textContent = rotuloPdf(lista[0].nome);
+  $('#leitor-titulo').textContent = titulo || rotuloPdf(lista[0].nome);
   $('#leitor-pag').textContent = '';
   avisoLeitor('Abrindo o PDF…');
   try {
@@ -517,7 +529,7 @@ async function abreLeitor(lista, pagOriginal, dica) {
     }
     if (!escolhido) throw new Error('PDF não encontrado');
     leitor.doc = escolhido.doc; leitor.alvo = alvo;
-    $('#leitor-titulo').textContent = rotuloPdf(escolhido.arq.nome) + ' · ' + escolhido.arq.nome.replace(/^DOU_(\d{4})\.(\d{2})\.(\d{2}).*$/, '$3/$2/$1');
+    $('#leitor-titulo').textContent = titulo || (rotuloPdf(escolhido.arq.nome) + ' · ' + escolhido.arq.nome.replace(/^DOU_(\d{4})\.(\d{2})\.(\d{2}).*$/, '$3/$2/$1'));
     avisoLeitor('');
     await montaPaginas();
   } catch (e) {
@@ -604,7 +616,9 @@ function configuraMapa() {
   if (!w || !w.document || !w.document.documentElement) return;
   const nav = $('#barra').getBoundingClientRect();
   w.document.documentElement.style.setProperty('--topo', Math.round(medeCSS('env(safe-area-inset-top, 0px)')) + 'px');
-  w.__baseMae = Math.max(0, Math.round(innerHeight - nav.top + 6)) + 'px';
+  // espaço livre embaixo do mapa = do topo da barra do app até o fim da moldura (o painel e os avisos ficam acima dela)
+  w.__baseMae = Math.max(0, Math.round(molduraMapa.getBoundingClientRect().bottom - nav.top + 10)) + 'px';
+  w.document.documentElement.style.setProperty('--base', w.__baseMae);
   if (typeof w.ajustaAltura === 'function') { try { w.ajustaAltura(); } catch { /* mapa ainda montando */ } }
 }
 function abreMapa(processo) {

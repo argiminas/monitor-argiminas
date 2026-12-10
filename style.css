@@ -122,10 +122,15 @@ h2 .mais { margin-left: auto; text-transform: none; letter-spacing: 0; color: va
 
 /* ---------- mapa (cópia do monitor-earth numa moldura) */
 #t-mapa.tela { animation: none; }
-#mapa-moldura iframe { position: fixed; left: 0; top: 0; width: 100%; height: calc(100% + var(--falta)); border: 0; z-index: 1; background: #0f1720; }
+#mapa-moldura iframe { position: fixed; left: 0; top: 0; width: 100%; height: calc(100% + var(--falta)); border: 0; z-index: 1; background: #111113; }
 body.modo-mapa header { display: none; }
 body.modo-mapa main { padding: 0; }
-body.modo-mapa { background: #0f1720; }
+body.modo-mapa { background: #111113; }
+/* no mapa a barra de baixo fica escura e de vidro, igual aos botões do mapa */
+body.modo-mapa nav { background: rgba(28,28,31,.86); border-color: rgba(255,255,255,.09); box-shadow: 0 6px 20px rgba(0,0,0,.30); }
+body.modo-mapa nav button { color: #A1A1A6; }
+body.modo-mapa nav button.on { color: #FF4D57; background: rgba(227,6,19,.18); }
+body.modo-mapa nav .ponto { border-color: #1C1C1F; }
 
 /* ---------- barra de baixo */
 nav { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom)); width: min(calc(100% - 32px), 500px);

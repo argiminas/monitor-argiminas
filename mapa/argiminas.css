@@ -1,0 +1,16 @@
+:root {
+  --fundo: #111113;
+  --vidro: rgba(28, 28, 31, .86);
+  --vidro-claro: rgba(255, 255, 255, .07);
+  --borda: rgba(255, 255, 255, .09);
+  --texto: #F2F2F3;
+  --texto-2: #A1A1A6;
+  --acento: #E30613;
+  --acento-2: #FF4D57;
+}
+@font-face { font-family: Quicksand; src: url(../fontes/quicksand.woff2) format('woff2'); font-weight: 300 700; font-display: swap; }
+html, body { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', Inter, system-ui, sans-serif; }
+.painel h1, .vazio h2, .janela h2, .balao h2 { font-family: Quicksand, sans-serif; font-weight: 600; letter-spacing: -.2px; }
+.painel h1 { font-size: 24px; }
+.painel { border-radius: 0 24px 24px 0; }
+.botao, .botao.redondo { box-shadow: 0 6px 20px rgba(0,0,0,.30); }
